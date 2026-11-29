@@ -86,6 +86,7 @@ Open **Custom slide** under the **Library** and type your own text (a blank line
 
 - **Show now** puts it on screen immediately. Nothing is saved.
 - **Save to library** stores it in the library next to the songs, marked "Custom slide". There you can show it, edit it (pencil), delete it (×), or add it to the set list with **+**.
+- **Fill from set list** puts the set list into the text box. In Standard mode it is one line per title. In Liturgy mode each assigned slot is one `Slot: Title` line, in template order (empty slots are left out). It only fills the text, so press **Show now** to display it. The list is one slide unless **Lines per slide** is set (Settings → Theme & Display). A long list needs **Auto-fit font size to screen** (same place), otherwise its top and bottom lines are cut off on the output.
 - **Background image:** choose a JPG, PNG, WebP or GIF file under the text. It is scaled down (max 1600 px) and stored as a JPEG inside the slide, so it works offline and appears on the output window. Use the **Darken image** slider to keep the text readable. The text can be left empty for an image-only slide. **Remove image** clears it.
 - Custom slides have no title slide and are stored in browser localStorage, like the set list. Browsers limit localStorage to roughly 5 MB, so expect room for about 10 to 20 images; the app tells you if saving fails.
 
@@ -172,7 +173,7 @@ Settings are hidden in a drawer. Click the burger button (three lines) at the to
 
 ## Controls
 
-`→` / `Space` next slide · `←` previous · `.` blank screen · `F` Live on/off (when off, the output window is blank while the preview keeps working) · `N` / `P` next / previous set list song · `K` pause/play video · `S` restart video. Settings are stored in browser localStorage.
+`→` / `Space` next slide · `←` previous · `↑` / `↓` scroll the slide list (the slide on screen does not change) · `.` blank screen · `F` Live on/off (when off, the output window is blank while the preview keeps working) · `N` / `P` next / previous set list song · `K` pause/play video · `S` restart video. Settings are stored in browser localStorage.
 
 **App keys:** `R` reload the sheet · `O` open the output window · `I` open the Settings menu. Each key is shown next to its button, for example "Reload sheet (R)". They are ignored while you are typing in a field, while Settings is open, and when Ctrl, Cmd or Alt is held.
 

@@ -2399,6 +2399,17 @@ function addCustomToSet() {
   setStatus(`Saved "${s.title}" and added it to the set list`);
 }
 
+// Fills the Custom slide text with the set list, one line per title (liturgy: "Slot: Title"). Empty liturgy slots are
+// left out. The text is only filled in, not shown.
+function fillCustomFromSetlist() {
+  const lines = setlistMode === "liturgy"
+    ? liturgySetlist.filter((x) => x.song).map((x) => `${x.slotName}: ${x.song.title}`)
+    : setlist.map((ref) => ref.title);
+  if (!lines.length) { setStatus("The set list is empty"); return; }
+  $("custom-text").value = lines.join("\n");
+  setStatus(`Filled the custom slide with ${lines.length} set list ${lines.length === 1 ? "entry" : "entries"}. Press Show now to display it`);
+}
+
 // ---------- ESV Bible ----------
 // Turns ESV text with "[16]" verse markers into slides of N verses (shown as "16 text", one verse per row). Only the last slide ends with the reference.
 function esvToSlides(text, ref, perSlide) {
@@ -2736,6 +2747,7 @@ $("custom-show").addEventListener("click", showCustomNow);
 $("custom-save").addEventListener("click", saveCustom);
 $("custom-add").addEventListener("click", addCustomToSet);
 $("custom-clear").addEventListener("click", resetCustomForm);
+$("custom-from-setlist").addEventListener("click", fillCustomFromSetlist);
 $("search").addEventListener("input", renderSongList);
 if ($("prev")) $("prev").addEventListener("click", () => go(-1));
 if ($("next")) $("next").addEventListener("click", () => go(1));
@@ -3147,6 +3159,11 @@ document.addEventListener("keydown", (e) => {
   if (jump) { e.preventDefault(); focusField(jump[0], jump[1]); return; }
   if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); go(1); }
   else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(-1); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    // Scrolls the slide list only; the slide on screen and the output stay as they are.
+    e.preventDefault();
+    $("slides").closest(".body").scrollBy({ top: e.key === "ArrowUp" ? -40 : 40 });
+  }
   else if (e.key === ".") toggleBlank();
   else if (e.key.toLowerCase() === "f") toggleLive();
   else if (e.key.toLowerCase() === "k") sendVideo("toggle");
