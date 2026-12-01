@@ -33,9 +33,9 @@ function writer() {
 }
 
 // Returns a PNG Blob of the QR code for `text`.
-export async function makeQr(text) {
+export async function makeQr(text, ecLevel = "M") {
   const { writeBarcode } = await writer();
-  const res = await writeBarcode(text, { format: "QRCode", ecLevel: "M", scale: 6, withQuietZones: true });
+  const res = await writeBarcode(text, { format: "QRCode", ecLevel, scale: 6, withQuietZones: true });
   if (res.error || !res.image) throw new Error("QR code could not be created");
   return res.image;
 }
@@ -46,7 +46,11 @@ export async function startScanner(video, onText) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("camera-unsupported");
   const [{ readBarcodes }, stream] = await Promise.all([
     reader(),
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }),
+    // A higher resolution than the phone's default (often 640x480) is needed to read a QR code with many modules.
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    }),
   ]);
   video.srcObject = stream;
   video.setAttribute("playsinline", "");
@@ -75,7 +79,8 @@ export async function startScanner(video, onText) {
             formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 1,
           });
           for (const r of results) {
-            if (r.isValid && !stopped && onText(r.text) === true) { stop(); return; }
+            // onText may be async (the set list import is); wait for it so one code is never handled twice at once.
+            if (r.isValid && !stopped && (await onText(r.text)) === true) { stop(); return; }
           }
         } catch (err) { console.error("QR scan failed", err && err.message); }
       }

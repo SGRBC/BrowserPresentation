@@ -3,6 +3,7 @@
   --surface: #18191c;
   --border: #2a2c33;
   --brown-border: #2a2c33;
+  --light-brown: #c9a27a;
   --text: #cbd5e1;
   --muted: #64748b;
   --accent: #9c6634;
@@ -414,7 +415,7 @@ button:disabled { opacity: .5; cursor: default; }
 fieldset.settings-group {
   margin: 0 0 14px 0;
   padding: 12px;
-  border: 1.5px solid var(--brown-border);
+  border: 1.5px solid var(--light-brown);
   border-radius: 8px;
   background: var(--surface);
   min-width: 0;
@@ -423,7 +424,7 @@ legend.settings-group-title {
   padding: 0 6px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--brown-border);
+  color: var(--light-brown);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }

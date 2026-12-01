@@ -1326,13 +1326,54 @@ async function liturgySetlistToQrText() {
   const payload = { l: minList };
   if (customList.length) payload.c = customList;
 
-  return "bp-liturgy:" + JSON.stringify(payload);
+  // A plain JSON set list makes a QR code so dense that a phone camera cannot read it, so it is compressed first.
+  const json = JSON.stringify(payload);
+  const packed = await deflateToBase64(json);
+  return packed && packed.length < json.length ? LITURGY_QR_PACKED + packed : LITURGY_QR_PLAIN + json;
+}
+
+const LITURGY_QR_PLAIN = "bp-liturgy:";
+const LITURGY_QR_PACKED = "bp-liturgy-z:"; // deflate-compressed, base64url
+const MAX_QR_JSON = 200000;
+
+async function pipeBytes(bytes, transform) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
+}
+
+// Returns "" when the browser cannot compress (the caller then sends the plain text).
+async function deflateToBase64(text) {
+  if (typeof CompressionStream === "undefined") return "";
+  try {
+    const bytes = await pipeBytes(new TextEncoder().encode(text), new CompressionStream("deflate-raw"));
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch (err) {
+    console.error(err);
+    return "";
+  }
+}
+
+// Returns the original text, or "" if the input is not valid or the browser cannot decompress.
+async function inflateFromBase64(b64) {
+  if (typeof DecompressionStream === "undefined" || !/^[A-Za-z0-9_-]+$/.test(b64)) return "";
+  try {
+    const bin = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const out = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
+    return out.length <= MAX_QR_JSON ? new TextDecoder().decode(out) : "";
+  } catch {
+    return "";
+  }
 }
 
 async function importLiturgyFromQrText(text) {
-  if (!text || !text.startsWith("bp-liturgy:")) return false;
+  if (!text) return false;
   try {
-    const rawJson = text.slice("bp-liturgy:".length);
+    let rawJson = "";
+    if (text.startsWith(LITURGY_QR_PACKED)) rawJson = await inflateFromBase64(text.slice(LITURGY_QR_PACKED.length));
+    else if (text.startsWith(LITURGY_QR_PLAIN)) rawJson = text.slice(LITURGY_QR_PLAIN.length);
+    if (!rawJson) return false;
     const data = JSON.parse(rawJson);
     if (!data || !Array.isArray(data.l)) return false;
 
@@ -1390,7 +1431,7 @@ async function shareLiturgySetlist() {
     setStatus("Generating liturgy set list QR code...");
     const qrText = await liturgySetlistToQrText();
     const { makeQr } = await import("./qr.js");
-    const qrBlob = await makeQr(qrText);
+    const qrBlob = await makeQr(qrText, "L"); // lowest error correction = fewest modules = easiest to scan
     const url = URL.createObjectURL(qrBlob);
     $("liturgy-qr-img").src = url;
     $("liturgy-qr-modal").hidden = false;
@@ -1739,6 +1780,17 @@ function publish() {
   relayPublisher.send(lastSent);
 }
 
+// The player and the online mirror both need the same MP3, so the last Drive file is downloaded once and shared.
+let driveAudioCache = { id: "", promise: null };
+function getDriveAudio(id) {
+  if (driveAudioCache.id !== id || !driveAudioCache.promise) {
+    const promise = fetchAudio(id, driveKey);
+    driveAudioCache = { id, promise };
+    promise.catch(() => { if (driveAudioCache.promise === promise) driveAudioCache = { id: "", promise: null }; });
+  }
+  return driveAudioCache.promise;
+}
+
 // ---------- Online mirror (phone viewer) ----------
 const relayPublisher = createPublisher(
   (text) => { $("relay-status").textContent = text; },
@@ -1747,7 +1799,7 @@ const relayPublisher = createPublisher(
       return await getMediaBlob(mediaId);
     } else if (isDriveId(mediaId)) {
       try {
-        return await fetchAudio(mediaId, driveKey);
+        return await getDriveAudio(mediaId);
       } catch (err) {
         console.error("Failed to fetch Google Drive audio for attachment upload", err);
       }
@@ -2177,7 +2229,7 @@ async function playAudioAt(i) {
       url = await getMediaUrl(track.id);
       if (!url) throw new Error("Local audio track not found in storage");
     } else if (isDriveId(track.id)) {
-      const blob = await fetchAudio(track.id, driveKey);
+      const blob = await getDriveAudio(track.id);
       if (token !== playToken) return;
       if (audioUrl && !playingIsLocal) URL.revokeObjectURL(audioUrl);
       url = URL.createObjectURL(blob);

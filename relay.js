@@ -128,6 +128,9 @@ export function buildPayload(msg) {
 }
 
 const uploadedAttachments = new Map();
+const failedAttachments = new Map();   // mediaId -> time of the failed upload; retried after RETRY_MS
+const uploadsInFlight = new Set();
+const RETRY_MS = 60000;
 
 export async function preUploadMedia(mediaId, getMediaBlobFn) {
   if (!mediaId || uploadedAttachments.has(mediaId)) return;
@@ -173,9 +176,24 @@ export async function preUploadMedia(mediaId, getMediaBlobFn) {
 }
 
 // Sends the newest slide only: if several arrive while a request is running, the older ones are skipped.
+// Attachments (audio, video, pictures) are uploaded in the background and never hold up a slide: the slide is sent
+// at once, and sent again with the attachment link when the upload has finished.
 export function createPublisher(onStatus, getMediaBlobFn) {
   let busy = false;
   let pending = null;
+  let latest = null;
+  const mediaIdOf = (m) => {
+    const st = (m && m.state) || {};
+    return st.video || st.image || (st.audioPlaying ? st.audioId : "");
+  };
+  function uploadInBackground(id) {
+    uploadsInFlight.add(id);
+    preUploadMedia(id, getMediaBlobFn).finally(() => {
+      uploadsInFlight.delete(id);
+      if (!uploadedAttachments.has(id)) { failedAttachments.set(id, Date.now()); return; }
+      if (latest && mediaIdOf(latest) === id) { pending = latest; if (!busy) run(); }
+    });
+  }
   async function run() {
     busy = true;
     while (pending) {
@@ -202,56 +220,20 @@ export function createPublisher(onStatus, getMediaBlobFn) {
         state.attachmentType = attachmentType;
       }
 
+      if (activeMediaId && !attachmentUrl && typeof getMediaBlobFn === "function" && !uploadsInFlight.has(activeMediaId)) {
+        const failedAt = failedAttachments.get(activeMediaId);
+        if (!failedAt || Date.now() - failedAt > RETRY_MS) uploadInBackground(activeMediaId);
+      }
+
       const payloadStr = buildPayload(msg);
 
       try {
-        let res;
-        if (activeMediaId && !attachmentUrl && typeof getMediaBlobFn === "function") {
-          onStatus("Uploading media attachment...");
-          const blob = await getMediaBlobFn(activeMediaId);
-          if (blob) {
-            const filename = activeMediaId.includes("-") ? activeMediaId : `${activeMediaId}.bin`;
-            const safePayload = payloadStr.replace(/[^\x00-\x7F]/g, (c) => {
-              return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
-            });
-
-            res = await fetch(topicUrl(s.server, s.code), {
-              method: "POST",
-              body: blob,
-              headers: {
-                "X-Message": safePayload,
-                "X-Filename": filename,
-                "Content-Type": blob.type || "application/octet-stream"
-              },
-              cache: "no-store",
-              signal: AbortSignal.timeout(TIMEOUT_MS * 4),
-            });
-
-            if (res.ok) {
-              const resJson = await res.json();
-              if (resJson.attachment && resJson.attachment.url) {
-                uploadedAttachments.set(activeMediaId, {
-                  url: resJson.attachment.url,
-                  type: resJson.attachment.type || blob.type || ""
-                });
-              }
-            }
-          } else {
-            res = await fetch(topicUrl(s.server, s.code), {
-              method: "POST",
-              body: payloadStr,
-              cache: "no-store",
-              signal: AbortSignal.timeout(TIMEOUT_MS),
-            });
-          }
-        } else {
-          res = await fetch(topicUrl(s.server, s.code), {
-            method: "POST",
-            body: payloadStr,
-            cache: "no-store",
-            signal: AbortSignal.timeout(TIMEOUT_MS),
-          });
-        }
+        const res = await fetch(topicUrl(s.server, s.code), {
+          method: "POST",
+          body: payloadStr,
+          cache: "no-store",
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
 
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         onStatus(`Online. Last slide sent at ${new Date().toLocaleTimeString()}`);
@@ -262,7 +244,7 @@ export function createPublisher(onStatus, getMediaBlobFn) {
     }
     busy = false;
   }
-  return { send(msg) { pending = msg; if (!busy) run(); } };
+  return { send(msg) { latest = msg; pending = msg; if (!busy) run(); } };
 }
 
 // ---------- viewer side ----------
