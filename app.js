@@ -1511,6 +1511,7 @@ function currentState() {
     audioName: audioName,
     audioPlaying: driveAudio ? (!driveAudio.paused && !driveAudio.ended) : false,
     live: live,
+    isSetlistFill: Boolean(song && song.isSetlistFill),
   };
 }
 
@@ -2091,6 +2092,24 @@ function saveCustoms() {
   }
 }
 
+function checkLyricsIsSetlistFill(lyrics) {
+  if (!lyrics) return false;
+  const lines = lyrics.split("\n").map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return false;
+
+  if (setlistMode === "liturgy" && liturgySetlist && liturgySetlist.length) {
+    const slotNames = liturgySetlist.map(x => x.slotName.toLowerCase().replace(/:$/, "").trim());
+    return lines.some(line => {
+      const clean = line.replace(/:$/, "").trim().toLowerCase();
+      return slotNames.includes(clean);
+    });
+  } else if (setlistMode === "standard" && setlist && setlist.length) {
+    const titles = setlist.map(s => s.title.trim().toLowerCase());
+    return lines.every(line => titles.includes(line.toLowerCase()));
+  }
+  return false;
+}
+
 function readCustomForm() {
   const lyrics = $("custom-text").value.slice(0, MAX_CUSTOM_TEXT);
   if (importing) { setStatus("Wait for the file to finish importing"); return null; }
@@ -2098,9 +2117,11 @@ function readCustomForm() {
   const title = $("custom-title").value.trim().slice(0, 300) || (customMedia && customMedia.name) || "Custom slide";
   const dim = Math.max(0, Math.min(80, parseInt($("custom-dim").value, 10) || 0));
   const m = customMedia || {};
+  const isSetlistFill = checkLyricsIsSetlistFill(lyrics);
   return {
     title, lyrics, author: "", custom: true, esv: Boolean(editing && editing.esv), bg: customBg, dim,
     video: m.video || "", muted: Boolean(m.video && $("custom-muted").checked), deck: m.deck || [],
+    isSetlistFill
   };
 }
 
@@ -2513,17 +2534,22 @@ function fillCustomFromSetlist() {
   const lines = [];
   if (setlistMode === "liturgy") {
     for (const x of liturgySetlist) {
+      if (x.restricted) continue;
       lines.push(`${x.slotName}:`);
       lines.push(`  ${x.song ? x.song.title : "—"}`);
     }
   } else {
     for (const ref of setlist) {
+      if (ref.restricted) continue;
       lines.push(ref.title);
     }
   }
-  if (!lines.length) { setStatus("The set list is empty"); return; }
+  if (!lines.length) { setStatus("The set list is empty or all items are restricted"); return; }
   $("custom-text").value = lines.join("\n");
-  setStatus(`Filled the custom slide with ${setlistMode === "liturgy" ? liturgySetlist.length : setlist.length} set list ${setlistMode === "liturgy" ? "slots" : "entries"}. Press Show now to display it`);
+  const count = setlistMode === "liturgy"
+    ? liturgySetlist.filter(x => !x.restricted).length
+    : setlist.filter(x => !x.restricted).length;
+  setStatus(`Filled the custom slide with ${count} set list ${setlistMode === "liturgy" ? "slots" : "entries"}. Press Show now to display it`);
 }
 
 // ---------- ESV Bible ----------

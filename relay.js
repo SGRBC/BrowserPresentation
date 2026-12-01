@@ -108,6 +108,7 @@ export function buildPayload(msg) {
       attachmentUrl: String(s.attachmentUrl || "").slice(0, 500),
       attachmentType: String(s.attachmentType || "").slice(0, 100),
       live: s.live !== false,
+      isSetlistFill: Boolean(s.isSetlistFill),
     },
     theme: {
       background: t.background, color: t.color, fontFamily: t.fontFamily, fontSize: t.fontSize,
@@ -283,6 +284,7 @@ export function parsePayload(raw) {
       attachmentUrl: typeof s.attachmentUrl === "string" ? s.attachmentUrl.slice(0, 500) : "",
       attachmentType: typeof s.attachmentType === "string" ? s.attachmentType.slice(0, 100) : "",
       live: s.live !== false,
+      isSetlistFill: s.isSetlistFill === true,
     },
     theme: {
       background: COLOR_RE.test(t.background) ? t.background : "#000000",

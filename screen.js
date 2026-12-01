@@ -343,7 +343,7 @@ export function renderSlide(screen, state, theme, opts = {}) {
     }
   }
   screen.classList.toggle("blank", Boolean(state.blank));
-  screen._autoFit = Boolean(theme.autoFit);
+  screen._autoFit = Boolean(theme.autoFit) || Boolean(state.isSetlistFill);
   screen._isTitle = Boolean(state.isTitle);
   watchSize(screen, theme);
   fitText(screen, theme);

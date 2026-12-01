@@ -19,7 +19,6 @@
           <option value="liturgy">Liturgy (Recurring)</option>
         </select>
       </div>
-      <button id="liturgy-manage-btn" title="Manage liturgy slots template" hidden>Manage Template</button>
       <button id="presider-toggle" class="presider-btn" title="Toggle Presider mode (hide output preview and window controls for presiding)">Presider mode</button>
       <button id="reload" title="Reload songs from the Google Sheet (R key)">Reload sheet (R)</button>
       <button id="menu-btn" class="burger" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer" title="Settings (I key)">
@@ -88,6 +87,7 @@
         <header class="row">
           <span>Set list <small id="set-count"></small></span>
           <span class="row-actions">
+            <button id="liturgy-manage-btn" title="Manage liturgy slots template" hidden>Manage Template</button>
             <button id="set-export" title="Download set list as JSON">Export</button>
             <button id="set-import" title="Load a set list JSON file">Import</button>
             <button id="set-clear" title="Remove all songs from the set list">Clear</button>
