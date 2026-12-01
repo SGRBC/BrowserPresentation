@@ -37,6 +37,7 @@ let song = null;
 let slides = [];
 let index = 0;
 let blank = true;
+let clock = false;    // true: the output shows the time overlay
 let linesPerSlide = 0;
 let customs = [];   // saved custom slides: [{ title, lyrics, author: "", custom: true }]
 let editing = null; // custom slide currently loaded in the editor, if any
@@ -343,11 +344,42 @@ function fillSettingsForm() {
   $("align").value = config.theme.align;
   $("uppercase").checked = config.theme.uppercase;
   $("show-title").checked = config.theme.showTitle;
+  fillClockForm(config.theme);
   $("esv-key").value = esvKey;
   renderThemeBgInfo();
   renderBlankImageInfo();
   $("drive-folder").value = driveFolderUrl || (driveFolderId ? `https://drive.google.com/drive/folders/${driveFolderId}` : "");
   $("drive-key").value = driveKey;
+}
+
+// Time overlay settings. Every value is checked, so a hand-edited or imported file cannot put anything odd on screen.
+const CLOCK_DEFAULTS = {
+  clockSize: 8, clockColor: "#ffffff", clockFont: "sans", clockBold: true,
+  clockPosition: "center", clock24h: false, clockSeconds: false, clockBgOpacity: 50,
+};
+
+function fillClockForm(t) {
+  const d = CLOCK_DEFAULTS;
+  $("clock-size").value = Number.isFinite(Number(t.clockSize)) ? t.clockSize : d.clockSize;
+  $("clock-color").value = /^#[0-9a-fA-F]{6}$/.test(t.clockColor) ? t.clockColor : d.clockColor;
+  $("clock-font").value = ["sans", "serif", "mono"].includes(t.clockFont) ? t.clockFont : d.clockFont;
+  $("clock-bold").checked = t.clockBold !== false;
+  $("clock-position").value = ["center", "top-left", "top-right", "bottom-left", "bottom-right"].includes(t.clockPosition) ? t.clockPosition : d.clockPosition;
+  $("clock-24h").checked = t.clock24h === true;
+  $("clock-seconds").checked = t.clockSeconds === true;
+  $("clock-bg-opacity").value = Number.isFinite(Number(t.clockBgOpacity)) ? t.clockBgOpacity : d.clockBgOpacity;
+}
+
+function readClockForm(t) {
+  t.clockSize = Math.max(2, Math.min(40, parseFloat($("clock-size").value) || CLOCK_DEFAULTS.clockSize));
+  t.clockColor = $("clock-color").value;
+  t.clockFont = $("clock-font").value;
+  t.clockBold = $("clock-bold").checked;
+  t.clockPosition = $("clock-position").value;
+  t.clock24h = $("clock-24h").checked;
+  t.clockSeconds = $("clock-seconds").checked;
+  const op = parseInt($("clock-bg-opacity").value, 10);
+  t.clockBgOpacity = Math.max(0, Math.min(100, Number.isFinite(op) ? op : CLOCK_DEFAULTS.clockBgOpacity));
 }
 
 function readSettingsForm() {
@@ -366,6 +398,7 @@ function readSettingsForm() {
   t.align = ["left", "center", "right"].includes($("align").value) ? $("align").value : "center";
   t.uppercase = $("uppercase").checked;
   t.showTitle = $("show-title").checked;
+  readClockForm(t);
   if ($("theme-bg-dim")) t.backgroundDim = Math.max(0, Math.min(80, parseInt($("theme-bg-dim").value, 10) || 0));
   esvKey = $("esv-key").value.trim();
   const folderText = $("drive-folder").value.trim();
@@ -543,7 +576,7 @@ function rebuildSlides(hadTitle) {
 function isDefaultRestricted(name) {
   if (!name) return false;
   const n = name.toLowerCase().trim();
-  return n === "text #1" || n === "text #2" || n === "text #3";
+  return n === "text #1" || n === "text #2" || n === "text #3" || n === "covenant oath";
 }
 
 // ---------- Set list ----------
@@ -626,6 +659,8 @@ function saveSetlistMode() {
 function toggleLiturgyControls() {
   const isLiturgy = setlistMode === "liturgy";
   if ($("liturgy-manage-btn")) $("liturgy-manage-btn").hidden = !isLiturgy;
+  if ($("liturgy-share-qr-btn")) $("liturgy-share-qr-btn").hidden = !isLiturgy;
+  if ($("liturgy-scan-qr-btn")) $("liturgy-scan-qr-btn").hidden = !isLiturgy;
   if (!isLiturgy) {
     if ($("liturgy-manager")) $("liturgy-manager").hidden = true;
     if ($("liturgy-manage-btn")) $("liturgy-manage-btn").classList.remove("active");
@@ -1258,6 +1293,150 @@ async function importSetlist(file) {
   }
 }
 
+async function liturgySetlistToQrText() {
+  const minList = liturgySetlist.map(x => {
+    const item = { n: x.slotName };
+    if (x.song) {
+      item.s = {
+        t: x.song.title,
+        a: x.song.author || ""
+      };
+      if (x.song.custom) item.s.c = true;
+    }
+    if (x.restricted) item.r = true;
+    return item;
+  });
+
+  const customList = [];
+  const customTitles = new Set();
+  liturgySetlist.forEach(x => {
+    if (x.song && x.song.custom) customTitles.add(x.song.title);
+  });
+
+  for (const title of customTitles) {
+    const match = customs.find(c => c.title === title);
+    if (match) {
+      customList.push({
+        t: match.title,
+        y: match.lyrics
+      });
+    }
+  }
+
+  const payload = { l: minList };
+  if (customList.length) payload.c = customList;
+
+  return "bp-liturgy:" + JSON.stringify(payload);
+}
+
+async function importLiturgyFromQrText(text) {
+  if (!text || !text.startsWith("bp-liturgy:")) return false;
+  try {
+    const rawJson = text.slice("bp-liturgy:".length);
+    const data = JSON.parse(rawJson);
+    if (!data || !Array.isArray(data.l)) return false;
+
+    if (Array.isArray(data.c) && data.c.length) {
+      const customsToImport = data.c.map(item => ({
+        title: item.t,
+        lyrics: item.y,
+        author: "",
+        custom: true,
+        deck: [],
+        video: "",
+        bg: "",
+        dim: 0
+      }));
+      await importCustoms(customsToImport);
+    }
+
+    liturgySetlist = data.l.map(x => ({
+      slotName: typeof x.n === "string" ? x.n.slice(0, 300) : "Slot",
+      song: x.s && typeof x.s.t === "string" ? {
+        title: x.s.t.slice(0, 300),
+        author: typeof x.s.a === "string" ? x.s.a.slice(0, 300) : "",
+        custom: x.s.c === true
+      } : null,
+      restricted: x.r === true
+    }));
+
+    liturgyTemplate = liturgySetlist.map(x => x.slotName);
+    selectedLiturgyIndex = 0;
+    setIndex = -1;
+    setlistMode = "liturgy";
+
+    saveLiturgySetlist();
+    saveSetlistMode();
+
+    if ($("setlist-mode")) $("setlist-mode").value = "liturgy";
+    toggleLiturgyControls();
+    renderSetlist();
+
+    audioSet = [];
+    audioIndex = -1;
+    saveAudioSet();
+    renderAudioSet();
+
+    setStatus("Successfully imported liturgy set list via QR code!");
+    return true;
+  } catch (err) {
+    console.error("Liturgy QR import failed", err);
+    return false;
+  }
+}
+
+async function shareLiturgySetlist() {
+  try {
+    setStatus("Generating liturgy set list QR code...");
+    const qrText = await liturgySetlistToQrText();
+    const { makeQr } = await import("./qr.js");
+    const qrBlob = await makeQr(qrText);
+    const url = URL.createObjectURL(qrBlob);
+    $("liturgy-qr-img").src = url;
+    $("liturgy-qr-modal").hidden = false;
+    setStatus("Liturgy set list QR code ready to scan!");
+  } catch (err) {
+    console.error("Failed to generate liturgy QR code", err);
+    setStatus("Could not create QR code");
+  }
+}
+
+let activeLiturgyScanner = null;
+
+async function startLiturgyScanner() {
+  $("liturgy-scan-error").hidden = true;
+  $("liturgy-scan-modal").hidden = false;
+  try {
+    const video = $("liturgy-scan-video");
+    const { startScanner } = await import("./qr.js");
+    activeLiturgyScanner = await startScanner(video, async (text) => {
+      const success = await importLiturgyFromQrText(text);
+      if (success) {
+        stopLiturgyScanner();
+        return true;
+      } else {
+        $("liturgy-scan-error").hidden = false;
+        $("liturgy-scan-error").textContent = "The scanned QR code is not a valid liturgy set list.";
+        return false;
+      }
+    });
+  } catch (err) {
+    console.error("Webcam scan initialization failed", err);
+    $("liturgy-scan-error").hidden = false;
+    $("liturgy-scan-error").textContent = err.message === "camera-unsupported"
+      ? "Webcam is not supported, or permission was denied."
+      : "Could not access the camera.";
+  }
+}
+
+function stopLiturgyScanner() {
+  if (activeLiturgyScanner) {
+    activeLiturgyScanner.stop();
+    activeLiturgyScanner = null;
+  }
+  $("liturgy-scan-modal").hidden = true;
+}
+
 function selectSong(s, setPos = -1) {
   song = s;
   setIndex = setPos;
@@ -1358,7 +1537,11 @@ function go(delta) {
 
 function toggleBlank() {
   blank = !blank;
-  $("blank").classList.toggle("active", blank);
+  publish();
+}
+
+function toggleClock() {
+  clock = !clock;
   publish();
 }
 
@@ -1507,6 +1690,7 @@ function currentState() {
     bg: song && song.bg ? song.bg : "",
     dim: song && song.bg ? song.dim : 0,
     blank: blank || !song,
+    clock,
     audioId: playingId,
     audioName: audioName,
     audioPlaying: driveAudio ? (!driveAudio.paused && !driveAudio.ended) : false,
@@ -1528,7 +1712,7 @@ function publish() {
   if (state.video !== lastVideoKey) { lastVideoKey = state.video; videoPaused = false; state.paused = false; }
   $("video-controls").hidden = !state.video;
   $("video-play").textContent = videoPaused ? "Play (K)" : "Pause (K)";
-  $("blank").classList.toggle("active", state.blank);
+  $("time").classList.toggle("active", clock);
   // The output window is always silent; the sound of a video plays here, in the window the operator has clicked
   // (browsers only allow sound after a click). It is muted while Live is off, so nothing is heard that the audience is not shown.
   renderSlide(previewEl, state, currentTheme(), { mute: !live });
@@ -1548,6 +1732,7 @@ function publish() {
     }
   }
   if (!live || isCurrentRestricted) out.blank = true;
+  if (!live) out.clock = false;
 
   lastSent = { state: out, theme: currentTheme() };
   channel.postMessage(lastSent);
@@ -2890,10 +3075,20 @@ $("custom-save").addEventListener("click", saveCustom);
 $("custom-add").addEventListener("click", addCustomToSet);
 $("custom-clear").addEventListener("click", resetCustomForm);
 $("custom-from-setlist").addEventListener("click", fillCustomFromSetlist);
+if ($("liturgy-share-qr-btn")) $("liturgy-share-qr-btn").addEventListener("click", shareLiturgySetlist);
+if ($("liturgy-scan-qr-btn")) $("liturgy-scan-qr-btn").addEventListener("click", startLiturgyScanner);
+if ($("liturgy-qr-close-btn")) $("liturgy-qr-close-btn").addEventListener("click", () => {
+  $("liturgy-qr-modal").hidden = true;
+  if ($("liturgy-qr-img").src) {
+    URL.revokeObjectURL($("liturgy-qr-img").src);
+    $("liturgy-qr-img").removeAttribute("src");
+  }
+});
+if ($("liturgy-scan-cancel-btn")) $("liturgy-scan-cancel-btn").addEventListener("click", stopLiturgyScanner);
 $("search").addEventListener("input", renderSongList);
 if ($("prev")) $("prev").addEventListener("click", () => go(-1));
 if ($("next")) $("next").addEventListener("click", () => go(1));
-$("blank").addEventListener("click", toggleBlank);
+$("time").addEventListener("click", toggleClock);
 $("live").addEventListener("click", toggleLive);
 $("preview").addEventListener("click", () => {
   const list = $("slides");
@@ -2993,6 +3188,7 @@ function exportSettings() {
   theme.align = $("align").value;
   theme.uppercase = $("uppercase").checked;
   theme.showTitle = $("show-title").checked;
+  readClockForm(theme);
   if ($("theme-bg-dim")) theme.backgroundDim = Math.max(0, Math.min(80, parseInt($("theme-bg-dim").value, 10) || 0));
   const data = {
     app: "presentation-settings",
@@ -3091,6 +3287,7 @@ function applySettingsText(text) {
   $("align").value = oneOf(theme.align, ["left", "center", "right"], "center");
   $("uppercase").checked = theme.uppercase === true;
   $("show-title").checked = theme.showTitle !== false;
+  fillClockForm(theme);
   if ($("theme-bg-dim")) $("theme-bg-dim").value = String(num(theme.backgroundDim, 0, 80, 40));
   updateSourceVisibility();
 
@@ -3264,7 +3461,8 @@ $("save-settings").addEventListener("click", async () => {
   refreshDrive(false);
 });
 
-for (const id of ["bg", "fg", "size", "auto-fit", "align", "uppercase", "show-title", "auto-play-audio"]) {
+for (const id of ["bg", "fg", "size", "auto-fit", "align", "uppercase", "show-title", "auto-play-audio",
+  "clock-size", "clock-color", "clock-font", "clock-bold", "clock-position", "clock-24h", "clock-seconds", "clock-bg-opacity"]) {
   $(id).addEventListener("input", () => {
     const hadTitle = config.theme.showTitle;
     readSettingsForm();
@@ -3307,6 +3505,7 @@ document.addEventListener("keydown", (e) => {
     $("slides").closest(".body").scrollBy({ top: e.key === "ArrowUp" ? -120 : 120, behavior: "smooth" });
   }
   else if (e.key === ".") toggleBlank();
+  else if (e.key.toLowerCase() === "t") toggleClock();
   else if (e.key.toLowerCase() === "f") toggleLive();
   else if (e.key.toLowerCase() === "k") sendVideo("toggle");
   else if (e.key.toLowerCase() === "s") sendVideo("restart");

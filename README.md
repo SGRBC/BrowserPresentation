@@ -173,7 +173,7 @@ Settings are hidden in a drawer. Click the burger button (three lines) at the to
 
 ## Controls
 
-`→` / `Space` next slide · `←` previous · `↑` / `↓` scroll the slide list (the slide on screen does not change) · `.` blank screen · `F` Live on/off (when off, the output window is blank while the preview keeps working) · `N` / `P` next / previous set list song · `K` pause/play video · `S` restart video. Settings are stored in browser localStorage.
+`→` / `Space` next slide · `←` previous · `↑` / `↓` scroll the slide list (the slide on screen does not change) · `.` blank screen · `T` show/hide the time overlay (the **Time** button; font, colour, position and more under **Settings → Theme & Display → Time overlay**) · `F` Live on/off (when off, the output window is blank while the preview keeps working) · `N` / `P` next / previous set list song · `K` pause/play video · `S` restart video. Settings are stored in browser localStorage.
 
 **App keys:** `R` reload the sheet · `O` open the output window · `I` open the Settings menu. Each key is shown next to its button, for example "Reload sheet (R)". They are ignored while you are typing in a field, while Settings is open, and when Ctrl, Cmd or Alt is held.
 

@@ -88,6 +88,8 @@
           <span>Set list <small id="set-count"></small></span>
           <span class="row-actions">
             <button id="liturgy-manage-btn" title="Manage liturgy slots template" hidden>Manage Template</button>
+            <button id="liturgy-share-qr-btn" title="Share liturgy set list via QR Code" hidden>Share (QR)</button>
+            <button id="liturgy-scan-qr-btn" title="Scan liturgy set list QR Code" hidden>Scan (QR)</button>
             <button id="set-export" title="Download set list as JSON">Export</button>
             <button id="set-import" title="Load a set list JSON file">Import</button>
             <button id="set-clear" title="Remove all songs from the set list">Clear</button>
@@ -142,7 +144,7 @@
         <span id="current-title">Output Preview Pane</span>
         <div class="controls">
           <button id="open-output" class="primary" title="Open the audience window (O key)">Output (O)</button>
-          <button id="blank" class="danger" title="Blank the output (. key)">Blank (.)</button>
+          <button id="time" title="Show the current time over the output (T key)">Time (T)</button>
           <button id="live" class="active" aria-pressed="true" title="On: the output window shows the preview. Off: the output window is blank while you keep working in the preview (F key)">Live (F)</button>
         </div>
       </header>
@@ -265,6 +267,35 @@
             <label class="inline"><input type="checkbox" id="show-title"> Title slide at start of each song</label>
           </div>
           <div class="blank-setting">
+            <div class="field-label">Time overlay <span>shown with the Time (T) button</span></div>
+            <div class="settings" style="margin-top:0">
+              <label>Font size <input type="number" id="clock-size" min="2" max="40" step="0.5"></label>
+              <label>Colour <input type="color" id="clock-color"></label>
+              <label>Font style
+                <select id="clock-font">
+                  <option value="sans">Sans-serif</option>
+                  <option value="serif">Serif</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </label>
+              <label>Position
+                <select id="clock-position">
+                  <option value="center">Centre</option>
+                  <option value="top-left">Top left</option>
+                  <option value="top-right">Top right</option>
+                  <option value="bottom-left">Bottom left</option>
+                  <option value="bottom-right">Bottom right</option>
+                </select>
+              </label>
+              <label style="grid-column: 1 / -1">Background darkness (0-100)
+                <input type="number" id="clock-bg-opacity" min="0" max="100" step="5">
+              </label>
+              <label class="inline"><input type="checkbox" id="clock-bold"> Bold</label>
+              <label class="inline"><input type="checkbox" id="clock-24h"> 24-hour clock</label>
+              <label class="inline"><input type="checkbox" id="clock-seconds"> Show seconds</label>
+            </div>
+          </div>
+          <div class="blank-setting">
             <label class="field-label" for="theme-bg-file">Lyric slides background image <span>JPG, PNG, WebP or GIF</span></label>
             <div class="bg-row">
               <input type="file" id="theme-bg-file" accept="image/jpeg,image/png,image/webp,image/gif" title="Background image for all lyric slides">
@@ -288,7 +319,7 @@
         <p class="empty">
           Sheet must be shared as “Anyone with the link can view”. First row holds headers:
           <code>title</code>, <code>lyrics</code>, optional <code>author</code>.<br>
-          Keys: &rarr; / Space next, &larr; previous, &uarr; / &darr; scroll the slide list, . blank, F Live on/off (off blanks the output window), N / P next / previous set list song, K pause/play video, S restart video.<br>
+          Keys: &rarr; / Space next, &larr; previous, &uarr; / &darr; scroll the slide list, . blank, T time overlay, F Live on/off (off blanks the output window), N / P next / previous set list song, K pause/play video, S restart video.<br>
           App: R reload sheet, O open output window, I open this menu.<br>
           Jump to a field: L library search, A Google Drive search, C custom slide name, B Bible reference. Esc folds the Custom slide, Bible and Google Drive boxes (and leaves the field).
           Pressing next on the last slide of a set list song moves to the next song.
@@ -342,6 +373,30 @@
       </div>
     </aside>
   </div>
+  
+  <!-- Share Liturgy QR Display Modal -->
+  <div id="liturgy-qr-modal" class="client-join" hidden>
+    <div class="client-scan" style="max-width: 340px; text-align: center;">
+      <h2>Share Liturgy Set List</h2>
+      <p style="margin: 0; font-size: 13px; color: var(--muted);">Scan this QR code from another Browser Presentation device to import this liturgy set list.</p>
+      <div class="qr-box" style="margin: 16px 0;">
+        <img id="liturgy-qr-img" alt="Liturgy QR Code" style="width: 200px; height: 200px; display: inline-block; background: #fff; border: 1px solid var(--border); image-rendering: pixelated; border-radius: 4px;">
+      </div>
+      <button type="button" id="liturgy-qr-close-btn" class="primary" style="width: 100%;">Close</button>
+    </div>
+  </div>
+
+  <!-- Scan Liturgy QR Code Modal -->
+  <div id="liturgy-scan-modal" class="client-join" hidden>
+    <div class="client-scan" style="max-width: 400px; text-align: center;">
+      <h2>Scan Liturgy QR Code</h2>
+      <p style="margin: 0 0 12px 0; font-size: 13px; color: var(--muted);">Hold the QR code from the other device in front of the camera.</p>
+      <video id="liturgy-scan-video" style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000; border-radius: 6px;" muted playsinline></video>
+      <div id="liturgy-scan-error" class="client-error" style="margin-top: 8px;" hidden></div>
+      <button type="button" id="liturgy-scan-cancel-btn" style="margin-top: 12px; width: 100%;">Cancel</button>
+    </div>
+  </div>
+
   <script type="module" src="app.js"></script>
 </body>
 </html>

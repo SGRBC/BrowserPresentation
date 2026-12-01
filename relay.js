@@ -109,10 +109,14 @@ export function buildPayload(msg) {
       attachmentType: String(s.attachmentType || "").slice(0, 100),
       live: s.live !== false,
       isSetlistFill: Boolean(s.isSetlistFill),
+      clock: Boolean(s.clock),
     },
     theme: {
       background: t.background, color: t.color, fontFamily: t.fontFamily, fontSize: t.fontSize,
       autoFit: Boolean(t.autoFit), align: t.align, uppercase: Boolean(t.uppercase),
+      clockSize: t.clockSize, clockColor: t.clockColor, clockFont: t.clockFont, clockBold: t.clockBold,
+      clockPosition: t.clockPosition, clock24h: Boolean(t.clock24h), clockSeconds: Boolean(t.clockSeconds),
+      clockBgOpacity: t.clockBgOpacity,
     },
   };
   let json = JSON.stringify(payload);
@@ -285,6 +289,7 @@ export function parsePayload(raw) {
       attachmentType: typeof s.attachmentType === "string" ? s.attachmentType.slice(0, 100) : "",
       live: s.live !== false,
       isSetlistFill: s.isSetlistFill === true,
+      clock: s.clock === true,
     },
     theme: {
       background: COLOR_RE.test(t.background) ? t.background : "#000000",
@@ -294,6 +299,14 @@ export function parsePayload(raw) {
       autoFit: t.autoFit === true,
       align: ["left", "center", "right"].includes(t.align) ? t.align : "center",
       uppercase: t.uppercase === true,
+      clockSize: t.clockSize,
+      clockColor: t.clockColor,
+      clockFont: t.clockFont,
+      clockBold: t.clockBold,
+      clockPosition: t.clockPosition,
+      clock24h: t.clock24h === true,
+      clockSeconds: t.clockSeconds === true,
+      clockBgOpacity: t.clockBgOpacity,
     },
   };
 }

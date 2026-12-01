@@ -223,6 +223,8 @@ const rightSlots = [
   "benediction"
 ];
 
+const LITURGY_HEADER_COLOR = "#c9a27a"; // light brown
+
 function cleanSlotName(s) {
   return s.toLowerCase().replace(/:$/, "").trim();
 }
@@ -275,35 +277,88 @@ function renderLiturgyColumns(inner, text, theme) {
   inner.style.width = "100%";
   inner.style.gap = "6cqmin";
 
-  const leftDiv = document.createElement("div");
-  leftDiv.style.flex = "1";
-  leftDiv.style.textAlign = theme.align || "center";
-  leftDiv.style.whiteSpace = "pre-line";
-
-  const rightDiv = document.createElement("div");
-  rightDiv.style.flex = "1";
-  rightDiv.style.textAlign = theme.align || "center";
-  rightDiv.style.whiteSpace = "pre-line";
-
-  const leftLines = [];
-  for (const group of leftCol) {
-    if (group.header) leftLines.push(group.header);
-    for (const title of group.titles) {
-      leftLines.push("  " + title);
+  const buildColumn = (groups) => {
+    const col = document.createElement("div");
+    col.style.flex = "1";
+    col.style.textAlign = "left";
+    col.style.whiteSpace = "pre-line";
+    for (const group of groups) {
+      if (group.header) {
+        const h = document.createElement("div");
+        h.style.color = LITURGY_HEADER_COLOR;
+        h.textContent = group.header;
+        col.append(h);
+      }
+      for (const title of group.titles) {
+        const t = document.createElement("div");
+        t.style.paddingLeft = "1em"; // leading spaces collapse in pre-line, so offset with padding
+        t.textContent = title;
+        col.append(t);
+      }
     }
-  }
-  leftDiv.textContent = leftLines.join("\n");
+    return col;
+  };
 
-  const rightLines = [];
-  for (const group of rightCol) {
-    if (group.header) rightLines.push(group.header);
-    for (const title of group.titles) {
-      rightLines.push("  " + title);
-    }
-  }
-  rightDiv.textContent = rightLines.join("\n");
+  inner.append(buildColumn(leftCol), buildColumn(rightCol));
+}
 
-  inner.append(leftDiv, rightDiv);
+// ---------- Time overlay ----------
+const CLOCK_FONTS = {
+  sans: "Segoe UI, system-ui, sans-serif",
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: "Consolas, 'Courier New', monospace",
+};
+// [align-items, justify-content] of the overlay for each position
+const CLOCK_POSITIONS = {
+  center: ["center", "center"],
+  "top-left": ["flex-start", "flex-start"],
+  "top-right": ["flex-start", "flex-end"],
+  "bottom-left": ["flex-end", "flex-start"],
+  "bottom-right": ["flex-end", "flex-end"],
+};
+const CLOCK_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function renderClock(screen, state, theme) {
+  let el = screen.querySelector(":scope > .clock-overlay");
+  if (!state.clock) {
+    if (el) el.remove();
+    clearInterval(screen._clockTimer);
+    screen._clockTimer = 0;
+    screen.classList.remove("clock-on");
+    return;
+  }
+  const t = theme || {};
+  const size = Number(t.clockSize);
+  const opacity = Number(t.clockBgOpacity);
+  const [alignItems, justifyContent] = CLOCK_POSITIONS[t.clockPosition] || CLOCK_POSITIONS.center;
+  const show24 = t.clock24h === true;
+  const showSeconds = t.clockSeconds === true;
+
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "clock-overlay";
+    const time = document.createElement("span");
+    time.className = "clock-time";
+    el.append(time);
+    screen.append(el);
+  }
+  el.style.alignItems = alignItems;
+  el.style.justifyContent = justifyContent;
+  const time = el.firstElementChild;
+  time.style.fontSize = `${Number.isFinite(size) ? Math.max(2, Math.min(40, size)) : 8}cqmin`;
+  time.style.color = CLOCK_COLOR_RE.test(t.clockColor) ? t.clockColor : "#ffffff";
+  time.style.fontFamily = CLOCK_FONTS[t.clockFont] || CLOCK_FONTS.sans;
+  time.style.fontWeight = t.clockBold === false ? "400" : "700";
+  time.style.background = `rgba(0, 0, 0, ${(Number.isFinite(opacity) ? Math.max(0, Math.min(100, opacity)) : 50) / 100})`;
+
+  screen._clockUpdate = () => {
+    time.textContent = new Date().toLocaleTimeString([], {
+      hour: "numeric", minute: "2-digit", second: showSeconds ? "2-digit" : undefined, hour12: !show24,
+    });
+  };
+  screen._clockUpdate();
+  if (!screen._clockTimer) screen._clockTimer = setInterval(() => screen._clockUpdate && screen._clockUpdate(), 1000);
+  screen.classList.add("clock-on");
 }
 
 export function renderSlide(screen, state, theme, opts = {}) {
@@ -343,6 +398,7 @@ export function renderSlide(screen, state, theme, opts = {}) {
     }
   }
   screen.classList.toggle("blank", Boolean(state.blank));
+  renderClock(screen, state, theme);
   screen._autoFit = Boolean(theme.autoFit) || Boolean(state.isSetlistFill);
   screen._isTitle = Boolean(state.isTitle);
   watchSize(screen, theme);

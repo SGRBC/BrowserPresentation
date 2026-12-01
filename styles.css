@@ -585,3 +585,14 @@ button.active {
   z-index: 2;
   text-transform: uppercase;
 }
+
+/* ---------- Time overlay ---------- */
+.screen > .clock-overlay {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; padding: 4cqmin;
+  pointer-events: none;
+}
+.screen > .clock-overlay > .clock-time {
+  padding: .2em .5em; border-radius: .2em;
+  line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
