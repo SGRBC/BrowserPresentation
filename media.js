@@ -69,7 +69,7 @@ export async function pruneMedia(keep) {
 }
 
 // Decodes an image blob, downsizes it, and returns it re-encoded as JPEG.
-export async function imageToJpegBlob(blob, maxEdge = 1600) {
+export async function imageToJpegBlob(blob, maxEdge = 1024) {
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -84,7 +84,7 @@ export async function imageToJpegBlob(blob, maxEdge = 1600) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return await new Promise((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Image encode failed"))), "image/jpeg", 0.85));
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Image encode failed"))), "image/jpeg", 0.65));
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -107,6 +107,7 @@ export function buildPayload(msg) {
       audioPlaying: Boolean(s.audioPlaying),
       attachmentUrl: String(s.attachmentUrl || "").slice(0, 500),
       attachmentType: String(s.attachmentType || "").slice(0, 100),
+      live: s.live !== false,
     },
     theme: {
       background: t.background, color: t.color, fontFamily: t.fontFamily, fontSize: t.fontSize,
@@ -238,6 +239,7 @@ export function parsePayload(raw) {
       audioPlaying: s.audioPlaying === true,
       attachmentUrl: typeof s.attachmentUrl === "string" ? s.attachmentUrl.slice(0, 500) : "",
       attachmentType: typeof s.attachmentType === "string" ? s.attachmentType.slice(0, 100) : "",
+      live: s.live !== false,
     },
     theme: {
       background: COLOR_RE.test(t.background) ? t.background : "#000000",

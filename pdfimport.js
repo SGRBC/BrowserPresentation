@@ -6,10 +6,10 @@ import { ImportError } from "./media.js";
 
 const MAX_FILE = 200 * 1024 * 1024;
 export const MAX_PDF_PAGES = 300;
-const BOX_W = 2560;      // pages are rendered to fit inside this box (about twice 1080p) ...
-const BOX_H = 1440;
+const BOX_W = 1024;      // pages are rendered to fit inside this box (about twice 1080p) ...
+const BOX_H = 1024;
 const MAX_SCALE = 4;     // ... but never enlarged more than this (small pages stay sharp without huge images)
-const JPEG_QUALITY = 0.92;
+const JPEG_QUALITY = 0.65;
 
 const BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
 let libPromise = null;

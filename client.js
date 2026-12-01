@@ -72,6 +72,11 @@ function show(msg) {
   notice.hidden = !(state.media && !state.blank && !hasAttachment);
   notice.textContent = "This slide is a picture, video or presentation slide. It is only shown on the presenter's screen.";
   
+  const liveOffNote = $("live-off-note");
+  if (liveOffNote) {
+    liveOffNote.hidden = state.live !== false;
+  }
+
   syncClientAudio(state);
 
   setStatus(`Live. Updated ${new Date().toLocaleTimeString()}`);

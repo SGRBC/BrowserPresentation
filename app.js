@@ -985,6 +985,7 @@ function renderSetlist() {
         item.restricted = restrictBox.checked;
         saveLiturgySetlist();
         renderSetlist();
+        if (i === setIndex) publish();
       });
       li.prepend(restrictBox);
 
@@ -1058,6 +1059,7 @@ function renderSetlist() {
         ref.restricted = restrictBox.checked;
         saveSetlist();
         renderSetlist();
+        if (i === setIndex) publish();
       });
       li.prepend(restrictBox);
 
@@ -1481,6 +1483,7 @@ function currentState() {
     audioId: playingId,
     audioName: audioName,
     audioPlaying: driveAudio ? (!driveAudio.paused && !driveAudio.ended) : false,
+    live: live,
   };
 }
 
@@ -1505,7 +1508,19 @@ function publish() {
   // while Live is off it gets a blank screen instead.
   const out = { ...state };
   if (song && !song.custom && !state.isTitle && !state.video) out.text = stripSectionLabels(state.text);
-  if (!live) out.blank = true;
+  
+  let isCurrentRestricted = false;
+  if (setIndex >= 0) {
+    if (setlistMode === "liturgy") {
+      const item = liturgySetlist[setIndex];
+      isCurrentRestricted = item ? Boolean(item.restricted) : false;
+    } else {
+      const item = setlist[setIndex];
+      isCurrentRestricted = item ? Boolean(item.restricted) : false;
+    }
+  }
+  if (!live || isCurrentRestricted) out.blank = true;
+
   lastSent = { state: out, theme: currentTheme() };
   channel.postMessage(lastSent);
   relayPublisher.send(lastSent);
@@ -2196,7 +2211,8 @@ async function importPresentation(file) {
           setStatus(`Saving ${data.slides.length} slide images\u2026`);
           for (const dataUrl of data.slides.slice(0, MAX_DECK_SLIDES)) {
             const blob = await (await fetch(dataUrl)).blob();
-            const id = await putMedia(blob);
+            const jpeg = await imageToJpegBlob(blob, 1024).catch(() => blob);
+            const id = await putMedia(jpeg);
             created.push(id);
             deck.push({ text: "", image: id });
           }
@@ -2216,7 +2232,7 @@ async function importPresentation(file) {
       for (const s of deckSlides.slice(0, MAX_DECK_SLIDES)) {
         let image = "";
         if (s.picture) {
-          const jpeg = await imageToJpegBlob(s.picture, 1920).catch(() => null);
+          const jpeg = await imageToJpegBlob(s.picture, 1024).catch(() => null);
           if (jpeg) { image = await putMedia(jpeg); created.push(image); }
         }
         deck.push({ text: s.text.slice(0, MAX_DECK_TEXT), image });
