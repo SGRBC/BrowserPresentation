@@ -21,14 +21,59 @@ function load() {
 
 function setStatus(text) { $("status").textContent = text; }
 
+const audio = $("client-audio");
+let lastAudioId = "";
+let audioUnlocked = false;
+
+document.addEventListener("click", () => {
+  if (audioUnlocked || !audio) return;
+  audio.play().then(() => {
+    audio.pause();
+    audioUnlocked = true;
+  }).catch(() => {});
+}, { once: true });
+
+function syncClientAudio(state) {
+  if (!audio) return;
+  const id = state.audioId;
+  const isPlaying = state.audioPlaying && !state.blank;
+  const url = state.attachmentUrl;
+  const isAudioType = state.attachmentType && state.attachmentType.startsWith("audio/");
+
+  if (id && url && isAudioType) {
+    if (lastAudioId !== id || audio.src !== url) {
+      audio.src = url;
+      audio.load();
+      lastAudioId = id;
+    }
+    if (isPlaying) {
+      audio.play().catch(err => {
+        console.log("Audio playback blocked, wait for user interaction.", err);
+      });
+    } else {
+      audio.pause();
+    }
+  } else {
+    audio.pause();
+    if (!isPlaying) {
+      lastAudioId = "";
+      audio.removeAttribute("src");
+    }
+  }
+}
+
 function show(msg) {
   theme = msg.theme;
   state = msg.state;
   applyTheme(screen, theme);
   renderSlide(screen, state, theme, { mute: true });
   const notice = $("notice");
-  notice.hidden = !(state.media && !state.blank);
+  const hasAttachment = Boolean(state.attachmentUrl);
+  notice.hidden = !(state.media && !state.blank && !hasAttachment);
   notice.textContent = "This slide is a picture, video or presentation slide. It is only shown on the presenter's screen.";
+  
+  syncClientAudio(state);
+
   setStatus(`Live. Updated ${new Date().toLocaleTimeString()}`);
 }
 

@@ -1,12 +1,12 @@
 :root {
-  --bg: #ffffff;
-  --surface: #f7f8fa;
-  --border: #e5e7eb;
-  --brown-border: #8b5a2b;
-  --text: #1f2328;
-  --muted: #57606a;
-  --accent: #8b5a2b;
-  --danger: #c0392b;
+  --bg: #121316;
+  --surface: #18191c;
+  --border: #2a2c33;
+  --brown-border: #2a2c33;
+  --text: #cbd5e1;
+  --muted: #64748b;
+  --accent: #9c6634;
+  --danger: #b91c1c;
 }
 
 * { box-sizing: border-box; }
@@ -34,8 +34,23 @@ button {
 button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.danger.active { background: var(--danger); border-color: var(--danger); color: #fff; }
-#live.active { background: #0f766e; border-color: #0f766e; color: #fff; }
-.preview.live { outline: 3px solid #0f766e; outline-offset: -3px; }
+#live.active {
+  background: #1f2025;
+  border-color: #3f424f;
+  color: #cbd5e1;
+}
+#live.active::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background-color: #ef4444;
+  border-radius: 50%;
+  margin-left: 6px;
+  box-shadow: 0 0 8px #ef4444;
+  vertical-align: middle;
+}
+.preview.live { outline: 3px solid var(--accent); outline-offset: -3px; }
 
 input[type="text"], input[type="password"], input[type="search"], input[type="number"], select, textarea {
   width: 100%;
@@ -131,6 +146,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  background: var(--surface);
 }
 
 /* Draggable column borders */
@@ -187,6 +203,33 @@ details.custom summary small { font-weight: 400; color: var(--muted); }
 .player audio { width: 100%; height: 36px; }
 .panel header small { font-weight: 400; color: var(--muted); }
 .panel header.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+
+#preview-panel header.row {
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+#preview-panel header.row #current-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#preview-panel header.row .controls {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+body.presider-mode #preview-panel header .controls {
+  display: none !important;
+}
 .row-actions { display: flex; gap: 4px; }
 .row-actions button { padding: 2px 8px; font-size: 12px; }
 
@@ -200,7 +243,7 @@ details.custom summary small { font-weight: 400; color: var(--muted); }
   background: var(--bg);
 }
 
-.set-list { list-style: none; margin: 0; padding: 0; counter-reset: set; }
+.set-list { list-style: none; margin: 0; padding: 0; }
 .set-list li {
   display: flex;
   align-items: center;
@@ -208,7 +251,6 @@ details.custom summary small { font-weight: 400; color: var(--muted); }
   padding: 6px 8px;
   border-radius: 6px;
   cursor: pointer;
-  counter-increment: set;
 }
 .set-list li[draggable="true"] {
   cursor: grab;
@@ -234,12 +276,21 @@ details.custom summary small { font-weight: 400; color: var(--muted); }
 .set-list li.active.drag-over-below {
   border-bottom-color: #fff;
 }
-.set-list li::before { content: counter(set) "."; color: var(--muted); min-width: 1.6em; }
-.set-list li.empty { display: block; counter-increment: none; cursor: default; }
-.set-list li.empty::before { content: none; }
+.set-list li.empty { display: block; cursor: default; }
 .set-list li:hover { background: var(--surface); }
 .set-list li.active { background: var(--accent); color: #fff; }
-.set-list li.active::before { color: #fff; }
+
+.set-list li.restricted-row {
+  opacity: 0.5;
+}
+
+.set-list li .restrict-checkbox {
+  margin-right: 6px;
+  cursor: pointer;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
 .set-list li.missing { color: var(--muted); font-style: italic; cursor: default; }
 .set-list li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -484,4 +535,22 @@ button.active {
   background: var(--accent) !important;
   color: #fff !important;
   border-color: var(--accent) !important;
+}
+
+.screen.preview.blank::after {
+  content: "NO SIGNAL /\nBLACKOUT";
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #4b5563;
+  font-size: 1.5em;
+  font-weight: bold;
+  font-family: var(--screen-font, sans-serif);
+  white-space: pre-line;
+  line-height: 1.4;
+  z-index: 2;
+  text-transform: uppercase;
 }

@@ -77,10 +77,13 @@ const LITURGY_SETLIST_KEY = "presentation-liturgy-setlist-v1";
 const LITURGY_TEMPLATE_KEY = "presentation-liturgy-template-v1";
 const DEFAULT_LITURGY_SLOTS = [
   "Call to Worship",
+  "Text #1",
   "Hymn #1",
   "Reading of the Law",
+  "Text #2",
   "Hymn #2",
   "Reading in the NT",
+  "Text #3",
   "Hymn #3",
   "Corporate Confession",
   "Response Hymn",
@@ -537,6 +540,12 @@ function rebuildSlides(hadTitle) {
   renderSlideList();
 }
 
+function isDefaultRestricted(name) {
+  if (!name) return false;
+  const n = name.toLowerCase().trim();
+  return n === "text #1" || n === "text #2" || n === "text #3";
+}
+
 // ---------- Set list ----------
 function loadSetlist() {
   // Load mode
@@ -572,13 +581,14 @@ function loadSetlist() {
           title: x.song.title.slice(0, 300),
           author: typeof x.song.author === "string" ? x.song.author.slice(0, 300) : "",
           custom: x.song.custom === true
-        } : null
+        } : null,
+        restricted: x.restricted === true
       }));
     } else {
-      liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null }));
+      liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null, restricted: isDefaultRestricted(name) }));
     }
   } catch {
-    liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null }));
+    liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null, restricted: isDefaultRestricted(name) }));
   }
 
   // Ensure liturgySetlist matches liturgyTemplate structure
@@ -596,7 +606,7 @@ function syncLiturgySetlist() {
       if (found) {
         newSetlist.push(found);
       } else {
-        newSetlist.push({ slotName: name, song: null });
+        newSetlist.push({ slotName: name, song: null, restricted: isDefaultRestricted(name) });
       }
     }
   });
@@ -707,7 +717,7 @@ function deleteLiturgySlot(i) {
     song = null;
     slides = [];
     index = 0;
-    if ($("current-title")) $("current-title").textContent = "";
+    if ($("current-title")) $("current-title").textContent = "Output Preview Pane";
     renderSongList();
     renderSlideList();
     publish();
@@ -729,7 +739,7 @@ function addLiturgySlot() {
     return;
   }
   liturgyTemplate.push(name);
-  liturgySetlist.push({ slotName: name, song: null });
+  liturgySetlist.push({ slotName: name, song: null, restricted: isDefaultRestricted(name) });
   input.value = "";
   saveLiturgySetlist();
   renderSetlist();
@@ -740,13 +750,13 @@ function addLiturgySlot() {
 function resetLiturgyTemplate() {
   if (confirm("Reset liturgy template to the default 14 slots shown in the image? This will overwrite your custom slots structure and assignments.")) {
     liturgyTemplate = [...DEFAULT_LITURGY_SLOTS];
-    liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null }));
+    liturgySetlist = liturgyTemplate.map(name => ({ slotName: name, song: null, restricted: isDefaultRestricted(name) }));
     selectedLiturgyIndex = 0;
     setIndex = -1;
     song = null;
     slides = [];
     index = 0;
-    if ($("current-title")) $("current-title").textContent = "";
+    if ($("current-title")) $("current-title").textContent = "Output Preview Pane";
     saveLiturgySetlist();
     renderSetlist();
     renderLiturgyTemplateList();
@@ -766,6 +776,7 @@ function sanitizeSetlist(raw) {
       title: x.title.slice(0, 300),
       author: typeof x.author === "string" ? x.author.slice(0, 300) : "",
       custom: x.custom === true,
+      restricted: x.restricted === true
     }));
 }
 
@@ -813,7 +824,7 @@ function removeFromSetlist(i) {
         song = null;
         slides = [];
         index = 0;
-        if ($("current-title")) $("current-title").textContent = "";
+        if ($("current-title")) $("current-title").textContent = "Output Preview Pane";
         renderSongList();
         renderSlideList();
         publish();
@@ -928,12 +939,14 @@ function goSong(delta, lastSlide = false) {
     if (!liturgySetlist.length) return;
     let i = setIndex < 0 ? (delta > 0 ? -1 : liturgySetlist.length) : setIndex;
     for (i += delta; i >= 0 && i < liturgySetlist.length; i += delta) {
+      if (liturgySetlist[i].restricted) continue;
       if (playSetlistItem(i, lastSlide)) return;
     }
   } else {
     if (!setlist.length) return;
     let i = setIndex < 0 ? (delta > 0 ? -1 : setlist.length) : setIndex;
     for (i += delta; i >= 0 && i < setlist.length; i += delta) {
+      if (setlist[i].restricted) continue;
       if (playSetlistItem(i, lastSlide)) return;
     }
   }
@@ -958,6 +971,22 @@ function renderSetlist() {
       li.classList.add("liturgy-slot-item");
       if (i === selectedLiturgyIndex) li.classList.add("selected-liturgy-slot");
       if (i === setIndex) li.classList.add("active");
+      if (item.restricted) li.classList.add("restricted-row");
+
+      const restrictBox = document.createElement("input");
+      restrictBox.type = "checkbox";
+      restrictBox.className = "restrict-checkbox";
+      restrictBox.title = "Restrict from presenting to output";
+      restrictBox.checked = Boolean(item.restricted);
+      restrictBox.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+      restrictBox.addEventListener("change", (e) => {
+        item.restricted = restrictBox.checked;
+        saveLiturgySetlist();
+        renderSetlist();
+      });
+      li.prepend(restrictBox);
 
       const slotLabel = document.createElement("strong");
       slotLabel.className = "liturgy-slot-name";
@@ -984,7 +1013,7 @@ function renderSetlist() {
       } else {
         const emptyLabel = document.createElement("span");
         emptyLabel.className = "empty-slot-label";
-        emptyLabel.textContent = "[Choose slot & click + on song to insert]";
+        emptyLabel.textContent = "";
         li.append(emptyLabel);
       }
 
@@ -1015,6 +1044,22 @@ function renderSetlist() {
       const found = findSong(ref);
       if (!found) li.classList.add("missing");
       if (i === setIndex) li.classList.add("active");
+      if (ref.restricted) li.classList.add("restricted-row");
+
+      const restrictBox = document.createElement("input");
+      restrictBox.type = "checkbox";
+      restrictBox.className = "restrict-checkbox";
+      restrictBox.title = "Restrict from presenting to output";
+      restrictBox.checked = Boolean(ref.restricted);
+      restrictBox.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+      restrictBox.addEventListener("change", (e) => {
+        ref.restricted = restrictBox.checked;
+        saveSetlist();
+        renderSetlist();
+      });
+      li.prepend(restrictBox);
 
       const name = document.createElement("span");
       name.className = "name";
@@ -1417,6 +1462,9 @@ function renderSlideList() {
 }
 
 function currentState() {
+  const driveAudio = $("drive-audio");
+  const track = audioSet[audioIndex];
+  const audioName = track ? track.name : "";
   return {
     title: song ? song.title : "",
     author: song ? song.author || "" : "",
@@ -1430,6 +1478,9 @@ function currentState() {
     bg: song && song.bg ? song.bg : "",
     dim: song && song.bg ? song.dim : 0,
     blank: blank || !song,
+    audioId: playingId,
+    audioName: audioName,
+    audioPlaying: driveAudio ? (!driveAudio.paused && !driveAudio.ended) : false,
   };
 }
 
@@ -1461,7 +1512,21 @@ function publish() {
 }
 
 // ---------- Online mirror (phone viewer) ----------
-const relayPublisher = createPublisher((text) => { $("relay-status").textContent = text; });
+const relayPublisher = createPublisher(
+  (text) => { $("relay-status").textContent = text; },
+  async (mediaId) => {
+    if (MEDIA_ID_RE.test(mediaId)) {
+      return await getMediaBlob(mediaId);
+    } else if (isDriveId(mediaId)) {
+      try {
+        return await fetchAudio(mediaId, driveKey);
+      } catch (err) {
+        console.error("Failed to fetch Google Drive audio for attachment upload", err);
+      }
+    }
+    return null;
+  }
+);
 
 let qrShown = ""; // text the QR code currently on screen was made for
 
@@ -2402,12 +2467,20 @@ function addCustomToSet() {
 // Fills the Custom slide text with the set list, one line per title (liturgy: "Slot: Title"). Empty liturgy slots are
 // left out. The text is only filled in, not shown.
 function fillCustomFromSetlist() {
-  const lines = setlistMode === "liturgy"
-    ? liturgySetlist.filter((x) => x.song).map((x) => `${x.slotName}: ${x.song.title}`)
-    : setlist.map((ref) => ref.title);
+  const lines = [];
+  if (setlistMode === "liturgy") {
+    for (const x of liturgySetlist) {
+      lines.push(`${x.slotName}:`);
+      lines.push(`  ${x.song ? x.song.title : "—"}`);
+    }
+  } else {
+    for (const ref of setlist) {
+      lines.push(ref.title);
+    }
+  }
   if (!lines.length) { setStatus("The set list is empty"); return; }
   $("custom-text").value = lines.join("\n");
-  setStatus(`Filled the custom slide with ${lines.length} set list ${lines.length === 1 ? "entry" : "entries"}. Press Show now to display it`);
+  setStatus(`Filled the custom slide with ${setlistMode === "liturgy" ? liturgySetlist.length : setlist.length} set list ${setlistMode === "liturgy" ? "slots" : "entries"}. Press Show now to display it`);
 }
 
 // ---------- ESV Bible ----------
@@ -2820,7 +2893,7 @@ $("set-clear").addEventListener("click", () => {
       song = null;
       slides = [];
       index = 0;
-      if ($("current-title")) $("current-title").textContent = "";
+      if ($("current-title")) $("current-title").textContent = "Output Preview Pane";
       saveLiturgySetlist();
       renderSetlist();
       renderSongList();
@@ -3162,7 +3235,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     // Scrolls the slide list only; the slide on screen and the output stay as they are.
     e.preventDefault();
-    $("slides").closest(".body").scrollBy({ top: e.key === "ArrowUp" ? -40 : 40 });
+    $("slides").closest(".body").scrollBy({ top: e.key === "ArrowUp" ? -120 : 120, behavior: "smooth" });
   }
   else if (e.key === ".") toggleBlank();
   else if (e.key.toLowerCase() === "f") toggleLive();
@@ -3225,6 +3298,12 @@ const aliveStream = location.protocol.startsWith("http") ? new EventSource("/api
     renderAudioBrowser();
     renderAudioSet();
     refreshDrive(false);
+    const driveAudio = $("drive-audio");
+    if (driveAudio) {
+      driveAudio.addEventListener("play", publish);
+      driveAudio.addEventListener("pause", publish);
+      driveAudio.addEventListener("ended", publish);
+    }
     try {
       const savedPresider = localStorage.getItem(PRESIDER_KEY);
       if (savedPresider === "true") setPresiderMode(true);

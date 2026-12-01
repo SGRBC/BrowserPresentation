@@ -102,6 +102,11 @@ export function buildPayload(msg) {
       text: String(s.text || "").slice(0, MAX_TEXT),
       blank: Boolean(s.blank),
       media: Boolean(s.video || s.image),
+      audioId: String(s.audioId || "").slice(0, 100),
+      audioName: String(s.audioName || "").slice(0, 300),
+      audioPlaying: Boolean(s.audioPlaying),
+      attachmentUrl: String(s.attachmentUrl || "").slice(0, 500),
+      attachmentType: String(s.attachmentType || "").slice(0, 100),
     },
     theme: {
       background: t.background, color: t.color, fontFamily: t.fontFamily, fontSize: t.fontSize,
@@ -116,8 +121,10 @@ export function buildPayload(msg) {
   return json;
 }
 
+const uploadedAttachments = new Map();
+
 // Sends the newest slide only: if several arrive while a request is running, the older ones are skipped.
-export function createPublisher(onStatus) {
+export function createPublisher(onStatus, getMediaBlobFn) {
   let busy = false;
   let pending = null;
   async function run() {
@@ -127,13 +134,76 @@ export function createPublisher(onStatus) {
       pending = null;
       const s = loadSettings();
       if (!s.enabled || !s.code) { onStatus("Off"); continue; }
+
+      const state = msg.state || {};
+      const activeMediaId = state.video || state.image || (state.audioPlaying ? state.audioId : "");
+      let attachmentUrl = "";
+      let attachmentType = "";
+
+      if (activeMediaId) {
+        const cached = uploadedAttachments.get(activeMediaId);
+        if (cached) {
+          attachmentUrl = cached.url;
+          attachmentType = cached.type;
+        }
+      }
+
+      if (attachmentUrl) {
+        state.attachmentUrl = attachmentUrl;
+        state.attachmentType = attachmentType;
+      }
+
+      const payloadStr = buildPayload(msg);
+
       try {
-        const res = await fetch(topicUrl(s.server, s.code), {
-          method: "POST",
-          body: buildPayload(msg),
-          cache: "no-store",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
+        let res;
+        if (activeMediaId && !attachmentUrl && typeof getMediaBlobFn === "function") {
+          onStatus("Uploading media attachment...");
+          const blob = await getMediaBlobFn(activeMediaId);
+          if (blob) {
+            const filename = activeMediaId.includes("-") ? activeMediaId : `${activeMediaId}.bin`;
+            const safePayload = payloadStr.replace(/[^\x00-\x7F]/g, (c) => {
+              return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
+            });
+
+            res = await fetch(topicUrl(s.server, s.code), {
+              method: "POST",
+              body: blob,
+              headers: {
+                "X-Message": safePayload,
+                "X-Filename": filename,
+                "Content-Type": blob.type || "application/octet-stream"
+              },
+              cache: "no-store",
+              signal: AbortSignal.timeout(TIMEOUT_MS * 4),
+            });
+
+            if (res.ok) {
+              const resJson = await res.json();
+              if (resJson.attachment && resJson.attachment.url) {
+                uploadedAttachments.set(activeMediaId, {
+                  url: resJson.attachment.url,
+                  type: resJson.attachment.type || blob.type || ""
+                });
+              }
+            }
+          } else {
+            res = await fetch(topicUrl(s.server, s.code), {
+              method: "POST",
+              body: payloadStr,
+              cache: "no-store",
+              signal: AbortSignal.timeout(TIMEOUT_MS),
+            });
+          }
+        } else {
+          res = await fetch(topicUrl(s.server, s.code), {
+            method: "POST",
+            body: payloadStr,
+            cache: "no-store",
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          });
+        }
+
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         onStatus(`Online. Last slide sent at ${new Date().toLocaleTimeString()}`);
       } catch (err) {
@@ -163,6 +233,11 @@ export function parsePayload(raw) {
       text: s.text.slice(0, MAX_TEXT),
       blank: s.blank === true,
       media: s.media === true,
+      audioId: typeof s.audioId === "string" ? s.audioId.slice(0, 100) : "",
+      audioName: typeof s.audioName === "string" ? s.audioName.slice(0, 300) : "",
+      audioPlaying: s.audioPlaying === true,
+      attachmentUrl: typeof s.attachmentUrl === "string" ? s.attachmentUrl.slice(0, 500) : "",
+      attachmentType: typeof s.attachmentType === "string" ? s.attachmentType.slice(0, 100) : "",
     },
     theme: {
       background: COLOR_RE.test(t.background) ? t.background : "#000000",
@@ -187,7 +262,13 @@ export function subscribe(server, code, { onMessage, onStatus }) {
       const outer = JSON.parse(e.data);
       if (!outer || outer.event !== "message" || typeof outer.message !== "string") return;
       const p = parsePayload(outer.message);
-      if (p) onMessage(p);
+      if (p) {
+        if (outer.attachment && outer.attachment.url) {
+          p.state.attachmentUrl = outer.attachment.url;
+          p.state.attachmentType = outer.attachment.type || "";
+        }
+        onMessage(p);
+      }
     } catch { /* ignore malformed events */ }
   });
   return () => es.close();

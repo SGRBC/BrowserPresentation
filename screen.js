@@ -98,16 +98,21 @@ async function syncMedia(screen, state, opts, token) {
     layer.className = "media";
     screen.prepend(layer);
   }
-  const video = MEDIA_ID_RE.test(state.video || "") ? state.video : "";
-  const image = !video && MEDIA_ID_RE.test(state.image || "") ? state.image : "";
-  const key = video || image;
+  const isClient = Boolean(state.attachmentUrl);
+  const video = isClient ? (state.attachmentType && state.attachmentType.startsWith("video/")) : (MEDIA_ID_RE.test(state.video || "") ? state.video : "");
+  const image = isClient ? (state.attachmentType && state.attachmentType.startsWith("image/")) : (!video && MEDIA_ID_RE.test(state.image || "") ? state.image : "");
+  const key = isClient ? state.attachmentUrl : (video || image);
 
   // Only rebuild when the media changes, so theme changes and Blank do not restart a playing video.
   if ((layer.firstElementChild ? layer.firstElementChild.dataset.mediaId : "") !== key) {
     layer.replaceChildren();
     if (!key) return;
     let url = "";
-    try { url = await getMediaUrl(key); } catch (err) { console.error(err); }
+    if (isClient) {
+      url = state.attachmentUrl;
+    } else {
+      try { url = await getMediaUrl(key); } catch (err) { console.error(err); }
+    }
     if (token !== screen._renderToken || !url) return; // a newer slide took over, or the file is missing
     let el;
     if (video) {
@@ -194,12 +199,128 @@ async function syncBackground(screen, state, theme, token) {
 // opts: { mute: true } keeps the video silent (the output window is always silent; the operator preview
 //       plays the sound, because only a window the operator has clicked is allowed to make sound);
 //       { onSoundBlocked } is called when the browser blocks sound.
+const leftSlots = [
+  "call to worship",
+  "text #1",
+  "hymn #1",
+  "reading of the law",
+  "text #2",
+  "hymn #2",
+  "reading in the nt",
+  "text #3",
+  "hymn #3",
+  "corporate confession",
+  "response hymn",
+  "doxology"
+];
+
+const rightSlots = [
+  "sunday school hymn",
+  "sunday school presentation",
+  "lord's table hymn",
+  "tinapay ng buhay",
+  "covenant oath",
+  "benediction"
+];
+
+function cleanSlotName(s) {
+  return s.toLowerCase().replace(/:$/, "").trim();
+}
+
+function isLiturgyList(text) {
+  if (!text) return false;
+  const lines = text.split("\n");
+  let hasLeft = false;
+  let hasRight = false;
+  for (const line of lines) {
+    const clean = cleanSlotName(line);
+    if (leftSlots.includes(clean)) hasLeft = true;
+    if (rightSlots.includes(clean)) hasRight = true;
+  }
+  return hasLeft && hasRight;
+}
+
+function renderLiturgyColumns(inner, text, theme) {
+  const lines = text.split("\n");
+  const leftCol = [];
+  const rightCol = [];
+  let currentGroup = null;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    const clean = cleanSlotName(trimmed);
+    const isLeft = leftSlots.includes(clean);
+    const isRight = rightSlots.includes(clean);
+
+    if (isLeft || isRight) {
+      currentGroup = { header: trimmed, titles: [], isLeft };
+      if (isLeft) leftCol.push(currentGroup);
+      else rightCol.push(currentGroup);
+    } else {
+      if (currentGroup) {
+        currentGroup.titles.push(trimmed);
+      } else {
+        currentGroup = { header: "", titles: [trimmed], isLeft: true };
+        leftCol.push(currentGroup);
+      }
+    }
+  }
+
+  inner.style.display = "flex";
+  inner.style.flexDirection = "row";
+  inner.style.justifyContent = "space-between";
+  inner.style.alignItems = "flex-start";
+  inner.style.width = "100%";
+  inner.style.gap = "6cqmin";
+
+  const leftDiv = document.createElement("div");
+  leftDiv.style.flex = "1";
+  leftDiv.style.textAlign = theme.align || "center";
+  leftDiv.style.whiteSpace = "pre-line";
+
+  const rightDiv = document.createElement("div");
+  rightDiv.style.flex = "1";
+  rightDiv.style.textAlign = theme.align || "center";
+  rightDiv.style.whiteSpace = "pre-line";
+
+  const leftLines = [];
+  for (const group of leftCol) {
+    if (group.header) leftLines.push(group.header);
+    for (const title of group.titles) {
+      leftLines.push("  " + title);
+    }
+  }
+  leftDiv.textContent = leftLines.join("\n");
+
+  const rightLines = [];
+  for (const group of rightCol) {
+    if (group.header) rightLines.push(group.header);
+    for (const title of group.titles) {
+      rightLines.push("  " + title);
+    }
+  }
+  rightDiv.textContent = rightLines.join("\n");
+
+  inner.append(leftDiv, rightDiv);
+}
+
 export function renderSlide(screen, state, theme, opts = {}) {
   const token = (screen._renderToken = (screen._renderToken || 0) + 1);
   syncMedia(screen, state, opts, token).catch((err) => console.error(err));
   syncBlankImage(screen, theme).catch((err) => console.error(err));
   syncBackground(screen, state, theme, token).catch((err) => console.error(err));
   const inner = screen.querySelector(".inner");
+  
+  // Reset any previous flex layouts
+  inner.style.display = "";
+  inner.style.flexDirection = "";
+  inner.style.justifyContent = "";
+  inner.style.alignItems = "";
+  inner.style.width = "";
+  inner.style.gap = "";
+
   inner.replaceChildren();
   inner.classList.toggle("title-slide", Boolean(state.isTitle));
   if (state.isTitle) {
@@ -214,7 +335,12 @@ export function renderSlide(screen, state, theme, opts = {}) {
       inner.append(a);
     }
   } else {
-    inner.append(document.createTextNode(state.text || ""));
+    const text = state.text || "";
+    if (isLiturgyList(text)) {
+      renderLiturgyColumns(inner, text, theme);
+    } else {
+      inner.append(document.createTextNode(text));
+    }
   }
   screen.classList.toggle("blank", Boolean(state.blank));
   screen._autoFit = Boolean(theme.autoFit);
