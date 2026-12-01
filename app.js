@@ -3,7 +3,7 @@ import { MEDIA_ID_RE, ImportError, putMedia, getMediaBlob, getMediaUrl, deleteMe
 import { readPresentation } from "./pptx.js";
 import { renderPdf, MAX_PDF_PAGES } from "./pdfimport.js";
 import { DriveError, extractFolderId, extractFileId, isDriveId, listFolder, fetchAudio, fetchTextFile } from "./drive.js";
-import { loadSettings as loadRelay, saveSettings as saveRelay, generateCode, normalizeServer, isValidCode, createPublisher, viewerLink, qrText } from "./relay.js";
+import { loadSettings as loadRelay, saveSettings as saveRelay, generateCode, normalizeServer, isValidCode, createPublisher, viewerLink, qrText, preUploadMedia } from "./relay.js";
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = "presentation-settings-v1";
@@ -1270,6 +1270,33 @@ function selectSong(s, setPos = -1) {
   renderSlideList();
   publish();
   maybeAutoPlayAudio();
+  triggerPreUploadsForCurrentSong();
+}
+
+function triggerPreUploadsForCurrentSong() {
+  if (!slides || !slides.length) return;
+  const mediaIds = new Set();
+  slides.forEach((slide) => {
+    if (slide.image && MEDIA_ID_RE.test(slide.image)) {
+      mediaIds.add(slide.image);
+    }
+    if (slide.video && MEDIA_ID_RE.test(slide.video)) {
+      mediaIds.add(slide.video);
+    }
+  });
+
+  const bgId = config && config.theme && MEDIA_ID_RE.test(config.theme.backgroundImage || "") ? config.theme.backgroundImage : "";
+  if (bgId) mediaIds.add(bgId);
+
+  mediaIds.forEach(async (mediaId) => {
+    try {
+      await preUploadMedia(mediaId, async (id) => {
+        return await getMediaBlob(id);
+      });
+    } catch (err) {
+      console.warn("Background pre-upload trigger failed", err);
+    }
+  });
 }
 
 // If enabled, plays the audio track that matches the song title when its first verse (not the title slide) is

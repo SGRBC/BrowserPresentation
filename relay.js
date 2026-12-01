@@ -124,6 +124,49 @@ export function buildPayload(msg) {
 
 const uploadedAttachments = new Map();
 
+export async function preUploadMedia(mediaId, getMediaBlobFn) {
+  if (!mediaId || uploadedAttachments.has(mediaId)) return;
+  const s = loadSettings();
+  if (!s.enabled || !s.code) return;
+
+  try {
+    const blob = await getMediaBlobFn(mediaId);
+    if (!blob) return;
+
+    const payload = {
+      v: 1,
+      preUpload: true,
+      mediaId: mediaId
+    };
+    const safePayload = JSON.stringify(payload);
+    const filename = mediaId.includes("-") ? mediaId : `${mediaId}.bin`;
+
+    const res = await fetch(topicUrl(s.server, s.code), {
+      method: "POST",
+      body: blob,
+      headers: {
+        "X-Message": safePayload,
+        "X-Filename": filename,
+        "Content-Type": blob.type || "application/octet-stream"
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS * 4),
+    });
+
+    if (res.ok) {
+      const resJson = await res.json();
+      if (resJson.attachment && resJson.attachment.url) {
+        uploadedAttachments.set(mediaId, {
+          url: resJson.attachment.url,
+          type: resJson.attachment.type || blob.type || ""
+        });
+      }
+    }
+  } catch (err) {
+    console.warn(`Background pre-upload failed for ${mediaId}:`, err);
+  }
+}
+
 // Sends the newest slide only: if several arrive while a request is running, the older ones are skipped.
 export function createPublisher(onStatus, getMediaBlobFn) {
   let busy = false;
@@ -263,6 +306,15 @@ export function subscribe(server, code, { onMessage, onStatus }) {
     try {
       const outer = JSON.parse(e.data);
       if (!outer || outer.event !== "message" || typeof outer.message !== "string") return;
+
+      // Filter out background pre-uploads so they are processed silently
+      let isPreUpload = false;
+      try {
+        const msgJson = JSON.parse(outer.message);
+        if (msgJson && msgJson.preUpload) isPreUpload = true;
+      } catch (err) { /* ignore */ }
+      if (isPreUpload) return;
+
       const p = parsePayload(outer.message);
       if (p) {
         if (outer.attachment && outer.attachment.url) {
